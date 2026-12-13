@@ -15,7 +15,7 @@ export default function ConfigError({ missing }: Props) {
       <main className="mx-auto max-w-3xl px-4 py-16">
         <h1 className="text-2xl font-bold">Missing configuration</h1>
         <p className="mt-4 text-slate-700">
-          These required settings are missing or empty:
+          These required settings are missing, empty or unsafe:
         </p>
         <ul className="mt-2 list-disc pl-6 font-mono text-sm">
           {missing.map((name) => (

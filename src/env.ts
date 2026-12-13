@@ -13,6 +13,18 @@ export type EnvResult =
   | { ok: true; values: Record<RequiredEnvName, string> }
   | { ok: false; missing: RequiredEnvName[] };
 
+/** True if the value is a Supabase secret key, which must never reach a browser. */
+export function isSecretKey(value: string): boolean {
+  if (value.startsWith("sb_secret_")) return true;
+  const payload = value.split(".")[1];
+  if (!payload) return false;
+  try {
+    return JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/"))).role === "service_role";
+  } catch {
+    return false;
+  }
+}
+
 export function validateEnv(
   source: Record<string, unknown> = import.meta.env,
 ): EnvResult {
@@ -22,7 +34,8 @@ export function validateEnv(
   for (const name of REQUIRED_ENV_NAMES) {
     const raw = source[name];
     const value = typeof raw === "string" ? raw.trim() : "";
-    if (value === "") {
+    // A secret key counts as missing, so the app will not start with it.
+    if (value === "" || (name === "VITE_SUPABASE_ANON_KEY" && isSecretKey(value))) {
       missing.push(name);
     } else {
       values[name] = value;
