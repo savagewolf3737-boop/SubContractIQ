@@ -1,6 +1,6 @@
-// The signed-in area: company setup, suspended notice, or the company home page.
-import { Link } from "react-router";
+// Entry to the signed-in area: company setup, suspended notice, or the app itself.
 import { useAuth } from "../auth";
+import Layout from "../Layout";
 import { Button, Card, Field, linkClass, Message } from "../ui";
 import { useSubmit } from "../useSubmit";
 
@@ -35,7 +35,7 @@ function CompanySetup() {
 }
 
 export default function Home() {
-  const { session, account, reloadAccount } = useAuth();
+  const { account, reloadAccount } = useAuth();
 
   if (account.status === "loading") return <Card title="Loading">Loading your account…</Card>;
   if (account.status === "error") {
@@ -49,7 +49,7 @@ export default function Home() {
   }
   if (!account.account) return <CompanySetup />;
 
-  const { company_name, company_status, role } = account.account;
+  const { company_name, company_status } = account.account;
   if (company_status === "suspended") {
     return (
       <Card title="Account suspended">
@@ -59,18 +59,5 @@ export default function Home() {
     );
   }
 
-  return (
-    <Card title={company_name}>
-      <p className="text-sm">
-        Signed in as {session?.user.email} ({role}).
-      </p>
-      <p className="mt-4 text-sm text-slate-600">
-        Subcontractors, documents and the dashboard are not built yet.
-      </p>
-      <p className="mt-4 text-sm">
-        <Link className={linkClass} to="/reset-password">Change password</Link>
-      </p>
-      <SignOut />
-    </Card>
-  );
+  return <Layout account={account.account} />;
 }

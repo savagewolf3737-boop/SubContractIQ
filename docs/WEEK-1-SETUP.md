@@ -36,7 +36,9 @@ npx supabase@latest db push --linked
 ```
 
 `YOUR_PROJECT_REF` is the short code in your dashboard address, after `/project/`.
-The dry run should list 8 migration files and change nothing. If any command shows an error,
+The dry run should list every file in `supabase/migrations/` (10 since week 2) and change nothing.
+If you already applied the first 8, pull the latest code (`git pull`) and run the last two commands
+again: only the 2 new files are listed. If any command shows an error,
 stop, and send the error text (see "If a migration fails" in `supabase/migrations/README.md`).
 
 `init` creates a settings file in `supabase/`. It holds no secrets, but tell Claude before committing it.
@@ -61,6 +63,9 @@ npm run dev
 
 Open http://localhost:5173, then: create an account, confirm by email, log in, create a company,
 log out, and reset your password.
+
+Then add a subcontractor, add document records with past, near and far expiry dates, and check the
+dashboard totals.
 
 ## 6. Company A and Company B on the real project
 

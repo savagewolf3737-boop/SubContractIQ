@@ -2,7 +2,7 @@
 
 Subcontractor document tracking for small construction companies. Tracks documents and dates that customers record. It does not verify them and does not certify legal compliance.
 
-**Status: Stage 1, week 1. Accounts, company setup and database security rules are built; subcontractors, documents and the dashboard are not. Development environment, dummy data only. Every document in this repository is a DRAFT.**
+**Status: Stage 1, week 2. Accounts, company setup, subcontractors, document records, expiry status and the dashboard are built. Uploads and payments are not. Development environment, dummy data only. Every document in this repository is a DRAFT.**
 
 ## Ground rules (read these first)
 

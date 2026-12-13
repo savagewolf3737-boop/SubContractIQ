@@ -54,3 +54,31 @@ export function Message({ kind, children }: { kind: "error" | "info"; children: 
 
 export const MIN_PASSWORD = 12;
 export const linkClass = "text-blue-800 underline";
+
+export const inputClass = "mt-1 block w-full rounded border border-slate-300 bg-white px-3 py-2 text-base";
+export const smallButton = "rounded border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100";
+export const primaryLink = "inline-block rounded bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900";
+export const panel = "rounded-lg border border-slate-200 bg-white";
+
+export function Page({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">{title}</h1>
+        {action}
+      </div>
+      {children}
+    </>
+  );
+}
+
+/** Shows a loading line, or the error with a retry button, until data arrives. */
+export function Pending({ error, retry }: { error?: string; retry: () => void }) {
+  if (!error) return <p role="status">Loading…</p>;
+  return (
+    <div>
+      <Message kind="error">{error}</Message>
+      <button type="button" className={smallButton} onClick={retry}>Try again</button>
+    </div>
+  );
+}

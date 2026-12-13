@@ -1,6 +1,6 @@
 # Migrations (DRAFT)
 
-Every change to the database is a numbered SQL file in this folder, for example `20261211120000_create_companies.sql`. Files are applied in name order. Stage 1 week 1 migrations are present. They pass `supabase/tests/` on a local stand-in database but have not yet been applied to a Supabase project.
+Every change to the database is a numbered SQL file in this folder, for example `20261211120000_create_companies.sql`. Files are applied in name order. Stage 1 migrations (weeks 1 and 2) are present. They pass `supabase/tests/` on a local stand-in database but have not yet been applied to a Supabase project.
 
 ## Rules
 

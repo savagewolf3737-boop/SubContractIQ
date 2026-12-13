@@ -42,7 +42,9 @@ function fake({ signedIn = false, account = null as Account | null, rpcFails = f
     }
     return { data: current ? [current] : [], error: null };
   });
-  return { auth, rpc };
+  // Signed-in screens load records; these tests only need them to be empty.
+  const empty = { order: () => empty, range: async () => ({ data: [], error: null, count: 0 }) };
+  return { auth, rpc, from: () => ({ select: () => empty }) };
 }
 
 function open(path: string, client = fake()) {
@@ -67,7 +69,7 @@ describe("protected routes", () => {
   });
   it("sends a signed-in user away from the login page", async () => {
     open("/login", fake({ signedIn: true, account: company }));
-    expect(await heading("Test Builders")).toBeTruthy();
+    expect(await heading("Dashboard")).toBeTruthy();
   });
 });
 
@@ -82,7 +84,7 @@ describe("log in and out", () => {
     await user.clear(screen.getByLabelText("Password"));
     await user.type(screen.getByLabelText("Password"), "a-long-dummy-password");
     await user.click(screen.getByRole("button", { name: "Log in" }));
-    expect(await heading("Test Builders")).toBeTruthy();
+    expect(await heading("Dashboard")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Log out" }));
     expect(await heading("Log in")).toBeTruthy();
@@ -113,7 +115,8 @@ describe("company", () => {
     const { client, user } = open("/", fake({ signedIn: true }));
     await user.type(await screen.findByLabelText(/Company name/), "Dummy Homes");
     await user.click(screen.getByRole("button", { name: "Create company" }));
-    expect(await heading("Dummy Homes")).toBeTruthy();
+    expect(await heading("Dashboard")).toBeTruthy();
+    expect(screen.getByText("Dummy Homes")).toBeTruthy();
     expect(client.rpc).toHaveBeenCalledWith("create_company", { company_name: "Dummy Homes" });
   });
   it("shows a notice when suspended", async () => {
