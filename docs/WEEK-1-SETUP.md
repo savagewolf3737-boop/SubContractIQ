@@ -80,6 +80,13 @@ dashboard totals.
 
 ## 6. Company A and Company B on the real project
 
-This needs two email addresses that can receive mail. Add the second as a member of your Supabase
-organisation, or wait until a separate email service is approved. Claude will provide the check script.
-Until it has passed on the real project, no table counts as complete.
+1. In the dashboard: Authentication, Users, Add user, Create new user. Make **two** users with
+   invented addresses (for example `company-a@example.com` and `company-b@example.com`), different
+   passwords of 12 or more characters, and **Auto Confirm User** ticked. No email is sent.
+2. Run `npm run test:live` and follow the prompts. It asks you to run a little SQL in the dashboard's
+   SQL Editor (dummy file details, then suspend and reactivate Company A).
+3. It is safe to repeat. It reuses its own records, which all start with `ISOLATION TEST`.
+
+It tests the development project only. It does not cover a `member` (non-owner) user or downloading
+a real file; the local tests cover the first, and no files exist yet. Until it has passed on the real
+project, no table counts as complete.
