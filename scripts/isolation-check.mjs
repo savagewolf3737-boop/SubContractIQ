@@ -6,15 +6,25 @@
 //  - only signs in addresses ending @example.com (a reserved, never-real domain);
 //  - checks BOTH accounts before writing anything, and stops if either company
 //    holds anything that is not labelled ISOLATION TEST;
-//  - every update or delete it attempts names a row of those two companies;
+//  - every run creates its own subcontractor and document to test against;
+//  - delete tests name an ID that cannot exist, so no row can ever be deleted;
+//  - writes aimed at the other company only resend the current values;
 //  - never writes a file to storage, and never applies migrations.
+// Full list of records created or changed: docs/ISOLATION-CHECK.md
 import { createClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
 import { existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
 
 const PREFIX = "ISOLATION TEST";
 const TEST_DOMAIN = "@example.com";
+const RUN = `run ${randomBytes(4).toString("hex")}`; // labels everything this run creates
+// Never issued by the database. Permission is checked before rows are looked for,
+// so a delete or forbidden update aimed here proves refusal without touching data.
+const NOBODY = "00000000-0000-0000-0000-000000000000";
+const NO_AUDIT_ID = -1; // audit ids are positive numbers
+const dummyPath = (company) => `${company}/isolation-test-dummy.pdf`;
 const RECOVERY_FILE = "isolation-check-reactivate.sql";
 let reactivateSql = null; // set while Company A may be suspended
 class Stop extends Error {}
@@ -157,9 +167,13 @@ async function inspect(user) {
     const found = await rows(client.from(table).select(column).eq("company_id", account.company_id));
     if (!found.every((row) => row[column].startsWith(PREFIX))) throw refuse(`has ${table} that are not test records`);
   }
+  const files = await rows(client.from("document_files").select("storage_path").eq("company_id", account.company_id));
+  if (!files.every((row) => row.storage_path === dummyPath(account.company_id))) {
+    throw refuse("has file records that are not the test dummy");
+  }
 }
 
-/** Finds this account's test records, creating them on the first run. */
+/** Creates this run's own subcontractor and document, in the account's test company. */
 async function fixtures(user) {
   const { client, label } = user;
   let [account] = await rows(client.rpc("my_account"));
@@ -168,21 +182,29 @@ async function fixtures(user) {
     [account] = await rows(client.rpc("my_account"));
   }
   const company = account.company_id;
+  const subName = `${PREFIX} Subcontractor ${label} ${RUN}`;
+  const docTitle = `${PREFIX} Document ${label} ${RUN}`;
 
-  const findOrAdd = async (table, column, value, extra) => {
-    const find = () => client.from(table).select("*").eq("company_id", company).eq(column, value).limit(1);
-    let [row] = await rows(find());
-    if (!row) {
-      await rows(client.from(table).insert({ company_id: company, [column]: value, ...extra }));
-      [row] = await rows(find());
-    }
-    if (row.archived_at) await rows(client.from(table).update({ archived_at: null }).eq("id", row.id));
-    return row;
+  const create = async (table, column, value, extra) => {
+    await rows(client.from(table).insert({ company_id: company, [column]: value, ...extra }));
+    const made = await rows(client.from(table).select("id").eq("company_id", company).eq(column, value));
+    if (made.length !== 1) throw new Stop(`Could not identify the ${table} row just created. No destructive tests were run.`);
+    return made[0].id;
   };
-  const sub = await findOrAdd("subcontractors", "name", `${PREFIX} Subcontractor ${label}`, {});
-  const doc = await findOrAdd("documents", "title", `${PREFIX} Document ${label}`,
-    { subcontractor_id: sub.id, category: "other", expiry_date: "2000-01-01" });
-  return { ...user, company, companyName: account.company_name, sub: sub.id, doc: doc.id };
+  const sub = await create("subcontractors", "name", subName, {});
+  const doc = await create("documents", "title", docTitle, { subcontractor_id: sub, category: "other", expiry_date: "2000-01-01" });
+  return { ...user, company, companyName: account.company_name, sub, subName, doc, docTitle };
+}
+
+/** Last gate before any attack: every row to be targeted must be exactly what this run expects. */
+async function verifyFixtures(c) {
+  const stop = () => new Stop(`Could not positively identify the test records of account ${c.label}. No destructive tests were run.`);
+  const [account] = await rows(c.client.rpc("my_account"));
+  if (account?.company_id !== c.company || !account.company_name.startsWith(PREFIX)) throw stop();
+  const subs = await rows(c.client.from("subcontractors").select("name").match({ id: c.sub, company_id: c.company }));
+  const docs = await rows(c.client.from("documents").select("title, subcontractor_id").match({ id: c.doc, company_id: c.company }));
+  if (subs.length !== 1 || subs[0].name !== c.subName) throw stop();
+  if (docs.length !== 1 || docs[0].title !== c.docTitle || docs[0].subcontractor_id !== c.sub) throw stop();
 }
 
 /** Everything a company owns, as its owner sees it: used to prove nothing changed. */
@@ -199,27 +221,21 @@ const TABLES = ["companies", "company_memberships", "subcontractors", "documents
   "document_files", "audit_events", "document_overview"];
 const companyColumn = (table) => (table === "companies" ? "id" : "company_id");
 
-/** One existing row ID per table, read by the company that owns it. */
-async function ownIds(owner) {
-  const first = async (table) => (await rows(owner.client.from(table).select("id").eq("company_id", owner.company).limit(1)))[0]?.id;
-  return { file: await first("document_files"), audit: await first("audit_events") };
-}
-
 async function isolation(me, other) {
   console.log(`\n--- Company ${me.label} trying to reach Company ${other.label} ---`);
   const db = me.client;
-  const theirs = await ownIds(other);
-  const mine = await ownIds(me);
+  const theirFiles = await rows(other.client.from("document_files").select("id").eq("storage_path", dummyPath(other.company)));
+  const theirAudit = await rows(other.client.from("audit_events").select("id").eq("entity_id", other.doc));
   check("there is something to protect (file details and audit entries exist)",
-    Boolean(theirs.file && theirs.audit && mine.file));
+    theirFiles.length === 1 && theirAudit.length > 0);
 
   // Positive controls: these updates succeed on own records, so "nothing changed" below means something.
   await works("own company can be updated",
     db.from("companies").update({ name: me.companyName }).eq("id", me.company).select("id"));
   await works("own subcontractor can be updated",
-    db.from("subcontractors").update({ trade: `${PREFIX} trade` }).eq("id", me.sub).select("id"));
+    db.from("subcontractors").update({ name: me.subName }).eq("id", me.sub).select("id"));
   await works("own document can be updated",
-    db.from("documents").update({ reference: PREFIX }).eq("id", me.doc).select("id"));
+    db.from("documents").update({ title: me.docTitle }).eq("id", me.doc).select("id"));
 
   const before = await snapshot(other);
 
@@ -237,38 +253,39 @@ async function isolation(me, other) {
 
   // No .select() on attacks: asking for the row back could hide a broken write rule.
   await refused("insert a subcontractor into the other company",
-    db.from("subcontractors").insert({ company_id: other.company, name: `${PREFIX} intrusion` }), byRls("subcontractors"));
+    db.from("subcontractors").insert({ company_id: other.company, name: `${PREFIX} intrusion ${RUN}` }), byRls("subcontractors"));
   await refused("insert a document into the other company",
-    db.from("documents").insert({ company_id: other.company, subcontractor_id: other.sub, category: "other", title: `${PREFIX} intrusion` }), byRls("documents"));
+    db.from("documents").insert({ company_id: other.company, subcontractor_id: other.sub, category: "other", title: `${PREFIX} intrusion ${RUN}` }), byRls("documents"));
   await refused("own document linked to the other company's subcontractor",
-    db.from("documents").insert({ company_id: me.company, subcontractor_id: other.sub, category: "other", title: `${PREFIX} intrusion` }), otherCompanyLink);
+    db.from("documents").insert({ company_id: me.company, subcontractor_id: other.sub, category: "other", title: `${PREFIX} intrusion ${RUN}` }), otherCompanyLink);
   await refused("move own document to the other company's subcontractor",
     db.from("documents").update({ subcontractor_id: other.sub }).eq("id", me.doc), otherCompanyLink);
   await refused("move own subcontractor to the other company",
-    db.from("subcontractors").update({ company_id: other.company }).eq("id", me.sub), noGrant("subcontractors"));
+    db.from("subcontractors").update({ company_id: other.company }).eq("id", NOBODY), noGrant("subcontractors"));
   await refused("move own document to the other company",
-    db.from("documents").update({ company_id: other.company }).eq("id", me.doc), noGrant("documents"));
+    db.from("documents").update({ company_id: other.company }).eq("id", NOBODY), noGrant("documents"));
 
-  // These are silently ignored by Row Level Security; the snapshot below proves it.
+  // Row Level Security ignores these silently. They resend the CURRENT values, so even a
+  // broken rule could not alter content; the snapshot below would still show the write.
   for (const [table, id, change] of [
-    ["companies", other.company, { name: `${PREFIX} tampered` }],
-    ["subcontractors", other.sub, { name: `${PREFIX} tampered` }],
-    ["subcontractors", other.sub, { archived_at: new Date().toISOString() }],
-    ["documents", other.doc, { title: `${PREFIX} tampered` }],
-    ["documents", other.doc, { archived_at: new Date().toISOString() }],
+    ["companies", other.company, { name: other.companyName }],
+    ["subcontractors", other.sub, { name: other.subName }],
+    ["subcontractors", other.sub, { archived_at: null }],
+    ["documents", other.doc, { title: other.docTitle }],
+    ["documents", other.doc, { archived_at: null }],
   ]) {
-    await empty(`update the other company's ${table} (${Object.keys(change)[0]}) changes nothing`,
+    await empty(`update the other company's ${table} (${Object.keys(change)[0]}) is ignored`,
       db.from(table).update(change).eq("id", id).select("id"));
   }
 
-  // Each delete names one specific test row.
+  // No row can match these filters. Success (even of 0 rows) means delete is permitted: FAIL.
   for (const [table, filter] of [
-    ["companies", { id: other.company }],
-    ["company_memberships", { company_id: other.company, user_id: other.userId }],
-    ["subcontractors", { id: other.sub }],
-    ["documents", { id: other.doc }],
-    ["document_files", { id: theirs.file }],
-    ["audit_events", { id: theirs.audit }],
+    ["companies", { id: NOBODY }],
+    ["company_memberships", { company_id: NOBODY, user_id: NOBODY }],
+    ["subcontractors", { id: NOBODY }],
+    ["documents", { id: NOBODY }],
+    ["document_files", { id: NOBODY }],
+    ["audit_events", { id: NO_AUDIT_ID }],
   ]) {
     await refused(`delete from ${table} is refused`, db.from(table).delete().match(filter), noGrant(table));
   }
@@ -276,15 +293,15 @@ async function isolation(me, other) {
   await refused("join the other company",
     db.from("company_memberships").insert({ company_id: other.company, user_id: me.userId, role: "owner" }), noGrant("company_memberships"));
   await refused("change a role",
-    db.from("company_memberships").update({ role: "member" }).match({ company_id: me.company, user_id: me.userId }), noGrant("company_memberships"));
+    db.from("company_memberships").update({ role: "member" }).match({ company_id: NOBODY, user_id: NOBODY }), noGrant("company_memberships"));
   await refused("change own company status",
-    db.from("companies").update({ status: "suspended" }).eq("id", me.company), noGrant("companies"));
+    db.from("companies").update({ status: "suspended" }).eq("id", NOBODY), noGrant("companies"));
   await refused("create a second company",
     db.rpc("create_company", { company_name: `${PREFIX} second` }), ["23505", /already belong/]);
   await refused("write an audit entry",
     db.from("audit_events").insert({ company_id: me.company, action: "created", entity: "x", entity_id: me.company }), noGrant("audit_events"));
   await refused("mark a file as scanned",
-    db.from("document_files").update({ scan_status: "clean" }).eq("id", mine.file), noGrant("document_files"));
+    db.from("document_files").update({ scan_status: "clean" }).eq("id", NOBODY), noGrant("document_files"));
 
   check(`Company ${other.label}'s records are unchanged`, (await snapshot(other)) === before);
 }
@@ -295,7 +312,7 @@ async function storage(client, who, company) {
   const { data, error } = await client.storage.from("company-documents")
     .createSignedUploadUrl(`${company}/isolation-check-never-used.pdf`);
   check(`storage: ${who} is refused permission to upload`,
-    String(error?.statusCode) === "403" && /row-level security/i.test(error.message),
+    String(error?.statusCode) === "403" && /^new row violates row-level security policy/.test(error.message),
     data ? "an upload link was ISSUED (no file was written)" : `${error?.statusCode}: ${error?.message}`);
 }
 
@@ -303,9 +320,9 @@ async function anonymous(config, target) {
   console.log("\n--- Visitor who is not signed in ---");
   const anon = newClient(config);
   for (const table of TABLES) await refused(`${table}: cannot read`, anon.from(table).select("*"), noGrant(table));
-  await refused("cannot insert", anon.from("subcontractors").insert({ company_id: target.company, name: `${PREFIX} anon` }), noGrant("subcontractors"));
-  await refused("cannot update", anon.from("documents").update({ title: `${PREFIX} anon` }).eq("id", target.doc), noGrant("documents"));
-  await refused("cannot delete", anon.from("documents").delete().eq("id", target.doc), noGrant("documents"));
+  await refused("cannot insert", anon.from("subcontractors").insert({ company_id: target.company, name: `${PREFIX} anon ${RUN}` }), noGrant("subcontractors"));
+  await refused("cannot update", anon.from("documents").update({ title: `${PREFIX} anon` }).eq("id", NOBODY), noGrant("documents"));
+  await refused("cannot delete", anon.from("documents").delete().eq("id", NOBODY), noGrant("documents"));
   await refused("cannot create a company", anon.rpc("create_company", { company_name: `${PREFIX} anon` }), noFunction("create_company"));
   await refused("cannot call my_account", anon.rpc("my_account"), noFunction("my_account"));
   await storage(anon, "a visitor", target.company);
@@ -313,7 +330,7 @@ async function anonymous(config, target) {
 
 /** File details are written by a server only, so the owner adds two dummy rows once. */
 async function fileRows(A, B) {
-  const have = async (c) => (await rows(c.client.from("document_files").select("id"))).length > 0;
+  const have = async (c) => (await rows(c.client.from("document_files").select("id").eq("storage_path", dummyPath(c.company)))).length === 1;
   if ((await have(A)) && (await have(B))) return;
   console.log("\nONE-OFF STEP. No file is uploaded: this adds two rows of dummy file details.");
   console.log("In the DEVELOPMENT project's SQL Editor, paste and run:\n");
@@ -331,11 +348,11 @@ async function suspendedChecks(A, B) {
   if (account?.company_status !== "suspended") return;
   for (const table of TABLES) await empty(`suspended: ${table} shows nothing`, A.client.from(table).select("*"));
   await refused("suspended: cannot insert a subcontractor",
-    A.client.from("subcontractors").insert({ company_id: A.company, name: `${PREFIX} while suspended` }), byRls("subcontractors"));
+    A.client.from("subcontractors").insert({ company_id: A.company, name: `${PREFIX} while suspended ${RUN}` }), byRls("subcontractors"));
   await refused("suspended: cannot insert a document",
-    A.client.from("documents").insert({ company_id: A.company, subcontractor_id: A.sub, category: "other", title: `${PREFIX} while suspended` }), byRls("documents"));
-  for (const [table, id, change] of [["companies", A.company, { name: `${PREFIX} while suspended` }],
-    ["subcontractors", A.sub, { phone: "000" }], ["documents", A.doc, { reference: "while suspended" }]]) {
+    A.client.from("documents").insert({ company_id: A.company, subcontractor_id: A.sub, category: "other", title: `${PREFIX} while suspended ${RUN}` }), byRls("documents"));
+  for (const [table, id, change] of [["companies", A.company, { name: A.companyName }],
+    ["subcontractors", A.sub, { name: A.subName }], ["documents", A.doc, { title: A.docTitle }]]) {
     await empty(`suspended: cannot update ${table}`, A.client.from(table).update(change).eq("id", id).select("id"));
   }
   await storage(A.client, "a suspended company", A.company);
@@ -399,6 +416,9 @@ async function main() {
   if (A.company === B.company) throw new Stop("The two accounts must belong to different companies.");
   if (existsSync(RECOVERY_FILE)) unlinkSync(RECOVERY_FILE); // both confirmed active above
   await fileRows(A, B);
+  await verifyFixtures(A);
+  await verifyFixtures(B);
+  console.log(`\nTest records for this run are labelled "${RUN}".`);
 
   await isolation(A, B);
   await isolation(B, A);

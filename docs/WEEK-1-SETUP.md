@@ -85,8 +85,8 @@ dashboard totals.
    passwords of 12 or more characters, and **Auto Confirm User** ticked. No email is sent.
 2. Run `npm run test:live` and follow the prompts. It asks you to run a little SQL in the dashboard's
    SQL Editor (dummy file details, then suspend and reactivate Company A).
-3. It is safe to repeat. It reuses its own records, which all start with `ISOLATION TEST`. It only
-   accepts `@example.com` accounts, and stops if a company holds anything else.
+3. It can be repeated. Each run adds its own `ISOLATION TEST` records (see `docs/ISOLATION-CHECK.md`).
+   It only accepts `@example.com` accounts, and stops if a company holds anything else.
 4. If it stops while Company A is suspended, run the SQL in `isolation-check-reactivate.sql`
    (created in your project folder, removed once the company is active again).
 
