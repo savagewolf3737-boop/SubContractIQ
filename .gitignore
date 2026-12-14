@@ -23,5 +23,6 @@ backups/
 .DS_Store
 Thumbs.db
 *.log
+isolation-check-reactivate.sql
 .vscode/
 .idea/
