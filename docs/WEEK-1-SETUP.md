@@ -22,26 +22,37 @@ Every test should pass before you carry on.
 
 ## 2. Create your settings file
 
-Copy `.env.example` to `.env.local`. Paste in the project URL and the **anon** (or "publishable") key
-from the Supabase dashboard. Never the service-role or secret key.
+Copy `.env.example` to `.env.local`, in the same folder as `package.json`. Fill in both lines:
+
+- `VITE_SUPABASE_URL`: the Project URL.
+- `VITE_SUPABASE_ANON_KEY`: the **publishable** key (starts `sb_publishable_`). The setting keeps its
+  old name. Never use the secret key (`sb_secret_`) or the service-role key.
+
+`.env.local` is ignored by Git. Never commit it or paste it anywhere.
 
 ## 3. Create the database tables
 
 ```
-npx supabase@latest login
-npx supabase@latest init
-npx supabase@latest link --project-ref YOUR_PROJECT_REF
-npx supabase@latest db push --linked --dry-run
-npx supabase@latest db push --linked
+npx supabase@3.6.0 login
+npx supabase@3.6.0 init
+npx supabase@3.6.0 link --project-ref YOUR_PROJECT_REF
+npx supabase@3.6.0 projects list
+npx supabase@3.6.0 db push --remote --dry-run
 ```
 
 `YOUR_PROJECT_REF` is the short code in your dashboard address, after `/project/`.
-The dry run should list every file in `supabase/migrations/` (10 since week 2) and change nothing.
-If you already applied the first 8, pull the latest code (`git pull`) and run the last two commands
-again: only the 2 new files are listed. If any command shows an error,
+**Stop here and check the target.** The linked project must be `subcontractiq-dev`, and the dry run
+should list every file in `supabase/migrations/` (10 since week 2). Nothing has changed yet.
+Only then run:
+
+```
+npx supabase@3.6.0 db push --remote
+```
+
+Without `--remote` the command looks for a local database instead. If any command shows an error,
 stop, and send the error text (see "If a migration fails" in `supabase/migrations/README.md`).
 
-`init` creates a settings file in `supabase/`. It holds no secrets, but tell Claude before committing it.
+`init` creates a few settings files in `supabase/`. Leave them uncommitted for now.
 
 ## 4. Authentication settings
 
