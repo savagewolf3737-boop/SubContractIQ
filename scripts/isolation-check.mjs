@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { Writable } from "node:stream";
+import { readAll, snapshot } from "./snapshot.mjs";
 
 const PREFIX = "ISOLATION TEST";
 const TEST_DOMAIN = "@example.com";
@@ -165,10 +166,11 @@ async function inspect(user) {
   }
   if (account.role !== "owner") throw refuse("is not the owner of its test company");
   for (const [table, column] of [["subcontractors", "name"], ["documents", "title"]]) {
-    const found = await rows(client.from(table).select(column).eq("company_id", account.company_id));
+    const found = await readAll(() => client.from(table).select(column, { count: "exact" }).eq("company_id", account.company_id), "id");
     if (!found.every((row) => row[column].startsWith(PREFIX))) throw refuse(`has ${table} that are not test records`);
   }
-  const files = await rows(client.from("document_files").select("storage_path").eq("company_id", account.company_id));
+  const files = await readAll(
+    () => client.from("document_files").select("storage_path", { count: "exact" }).eq("company_id", account.company_id), "id");
   if (!files.every((row) => row.storage_path === dummyPath(account.company_id))) {
     throw refuse("has file records that are not the test dummy");
   }
@@ -208,15 +210,6 @@ async function verifyFixtures(c) {
   if (docs.length !== 1 || docs[0].title !== c.docTitle || docs[0].subcontractor_id !== c.sub) throw stop();
 }
 
-/** Everything a company owns, as its owner sees it: used to prove nothing changed. */
-async function snapshot(owner) {
-  const all = {};
-  for (const table of ["companies", "company_memberships", "subcontractors", "documents", "document_files"]) {
-    all[table] = await rows(owner.client.from(table).select("*").order(table === "company_memberships" ? "user_id" : "id"));
-  }
-  return JSON.stringify(all);
-}
-
 // ---------- the checks ----------
 const TABLES = ["companies", "company_memberships", "subcontractors", "documents",
   "document_files", "audit_events", "document_overview"];
@@ -238,7 +231,7 @@ async function isolation(me, other) {
   await works("own document can be updated",
     db.from("documents").update({ title: me.docTitle }).eq("id", me.doc).select("id"));
 
-  const before = await snapshot(other);
+  const before = await snapshot(other.client);
 
   for (const table of TABLES) {
     const column = companyColumn(table);
@@ -311,7 +304,7 @@ async function isolation(me, other) {
   await refused("mark a file as scanned",
     db.from("document_files").update({ scan_status: "clean" }).eq("id", NOBODY), noGrant("document_files"));
 
-  check(`Company ${other.label}'s records are unchanged`, (await snapshot(other)) === before);
+  check(`Company ${other.label}'s records and audit log are unchanged`, (await snapshot(other.client)) === before);
 }
 
 // A signed upload link needs the same "insert" permission as an upload, but

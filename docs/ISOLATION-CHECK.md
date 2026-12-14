@@ -37,6 +37,9 @@ so a refusal is still proven, and if deleting were wrongly allowed the test fail
 
 ## Attempts that must be refused
 
+Before and after each company's attempts, the other company's records **and audit log** are read
+in full and compared, so a write that left only an audit entry is still a `FAIL`.
+
 - Writes to the other company send its current values, so a broken rule could not change their content.
 - Forbidden updates to a role, company status or scan result name an ID that cannot exist.
 - **Moving a record to another company** is attempted on this run's own subcontractor and document,
