@@ -9,6 +9,7 @@
 //  - every run creates its own subcontractor and document to test against;
 //  - delete tests name an ID that cannot exist, so no row can ever be deleted;
 //  - writes aimed at the other company only resend the current values;
+//  - the only attempts to change a value move this run's own records between the two test companies;
 //  - never writes a file to storage, and never applies migrations.
 // Full list of records created or changed: docs/ISOLATION-CHECK.md
 import { createClient } from "@supabase/supabase-js";
@@ -260,10 +261,17 @@ async function isolation(me, other) {
     db.from("documents").insert({ company_id: me.company, subcontractor_id: other.sub, category: "other", title: `${PREFIX} intrusion ${RUN}` }), otherCompanyLink);
   await refused("move own document to the other company's subcontractor",
     db.from("documents").update({ subcontractor_id: other.sub }).eq("id", me.doc), otherCompanyLink);
-  await refused("move own subcontractor to the other company",
-    db.from("subcontractors").update({ company_id: other.company }).eq("id", NOBODY), noGrant("subcontractors"));
-  await refused("move own document to the other company",
-    db.from("documents").update({ company_id: other.company }).eq("id", NOBODY), noGrant("documents"));
+  // Real records, checked again immediately before. The refusal comes from the column
+  // permission (no right to change company_id), which applies before Row Level Security.
+  await verifyFixtures(me);
+  for (const [what, table, id] of [["subcontractor", "subcontractors", me.sub], ["document", "documents", me.doc]]) {
+    await refused(`move own ${what} to the other company`,
+      db.from(table).update({ company_id: other.company }).match({ id, company_id: me.company }), noGrant(table));
+    const kept = await rows(db.from(table).select("company_id").eq("id", id));
+    const stayed = kept.length === 1 && kept[0].company_id === me.company;
+    check(`the ${what} still belongs to Company ${me.label}`, stayed);
+    if (!stayed) throw new Stop(`A test ${what} changed company. Security is broken: stopping now.`);
+  }
 
   // Row Level Security ignores these silently. They resend the CURRENT values, so even a
   // broken rule could not alter content; the snapshot below would still show the write.

@@ -38,9 +38,14 @@ so a refusal is still proven, and if deleting were wrongly allowed the test fail
 ## Attempts that must be refused
 
 - Writes to the other company send its current values, so a broken rule could not change their content.
-- Forbidden updates (role, status, scan result, moving a record to another company) name an ID that
-  cannot exist.
+- Forbidden updates to a role, company status or scan result name an ID that cannot exist.
+- **Moving a record to another company** is attempted on this run's own subcontractor and document,
+  re-verified immediately before. It is refused by column permission (`permission denied for table`),
+  which applies before Row Level Security. The script then confirms each record has not moved, and
+  stops at once if one has. The Row Level Security layer behind it is tested locally in
+  `supabase/tests/ownership.test.ts`.
 - Linking this run's own document to the other company's subcontractor uses this run's document.
 - **If security is broken,** an attempted insert may succeed and leave a row labelled
   `ISOLATION TEST intrusion`, `anon` or `while suspended`, or a false audit entry in a test company.
-  If moving this run's document were allowed, that test document would stay moved.
+  If every protection against moving failed, this run's test record would end up in the other test
+  company. No other record is named by these attempts.
