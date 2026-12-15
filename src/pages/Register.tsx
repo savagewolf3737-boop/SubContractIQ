@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "../auth";
+import { APP_BASE } from "../paths";
 import { Button, Card, Field, linkClass, Message, MIN_PASSWORD } from "../ui";
 import { useSubmit } from "../useSubmit";
 
@@ -13,7 +14,7 @@ export default function Register() {
     const { error } = await client.auth.signUp({
       email,
       password,
-      options: { emailRedirectTo: `${window.location.origin}/` },
+      options: { emailRedirectTo: `${window.location.origin}${APP_BASE}/` },
     });
     if (error) return error.message;
     setSent(true);

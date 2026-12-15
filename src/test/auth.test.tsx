@@ -107,6 +107,9 @@ describe("registration", () => {
     expect(client.auth.signUp).not.toHaveBeenCalled();
     await fill("a-long-dummy-password");
     expect((await screen.findByRole("status")).textContent).toContain("Check your email");
+    // The confirmation link must land inside the app, which lives under /app.
+    const call = (client.auth.signUp.mock.calls as unknown as [{ options: { emailRedirectTo: string } }][])[0][0];
+    expect(new URL(call.options.emailRedirectTo).pathname).toBe("/app/");
   });
 });
 
@@ -131,10 +134,12 @@ describe("company", () => {
 
 describe("password reset", () => {
   it("gives the same answer for any address", async () => {
-    const { user } = open("/forgot-password");
+    const { client, user } = open("/forgot-password");
     await user.type(screen.getByLabelText("Email"), "nobody@example.com");
     await user.click(screen.getByRole("button", { name: "Send reset link" }));
     expect((await screen.findByRole("status")).textContent).toContain("If there is an account");
+    const args = client.auth.resetPasswordForEmail.mock.calls[0] as unknown as [string, { redirectTo: string }];
+    expect(new URL(args[1].redirectTo).pathname).toBe("/app/reset-password");
   });
   it("refuses an expired link", async () => {
     open("/reset-password");

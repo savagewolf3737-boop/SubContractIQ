@@ -1,0 +1,5 @@
+# Cloudflare Pages redirects.
+# Every address under /app is answered by the application's own page, so links such as
+# /app/login and the emailed /app/reset-password work when opened or refreshed.
+/app /app/ 301
+/app/* /app/ 200

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "../auth";
+import { APP_BASE } from "../paths";
 import { Button, Card, Field, linkClass, Message } from "../ui";
 import { useSubmit } from "../useSubmit";
 
@@ -9,7 +10,7 @@ export default function ForgotPassword() {
   const [sent, setSent] = useState(false);
   const { busy, error, onSubmit } = useSubmit(async ({ email }) => {
     const { error } = await client.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: `${window.location.origin}${APP_BASE}/reset-password`,
     });
     if (error) return error.message;
     setSent(true);

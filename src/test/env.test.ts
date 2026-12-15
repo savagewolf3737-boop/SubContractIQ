@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateEnv } from "../env";
+import { isAppOpen, validateEnv } from "../env";
 
 const jwt = (role: string) => `x.${btoa(JSON.stringify({ role }))}.y`;
 const check = (key: string) =>
@@ -15,4 +15,15 @@ describe("configuration check", () => {
     expect(check(jwt("service_role"))).toBe(false);
     expect(check("sb_secret_dummy")).toBe(false);
   });
+});
+
+describe("app opening rule", () => {
+  it("is open when developing", () => expect(isAppOpen({ DEV: true })).toBe(true));
+  it("is closed in production by default", () => {
+    expect(isAppOpen({ DEV: false })).toBe(false);
+    expect(isAppOpen({ DEV: false, VITE_APP_ENABLED: "" })).toBe(false);
+    expect(isAppOpen({ DEV: false, VITE_APP_ENABLED: "yes" })).toBe(false);
+  });
+  it("opens in production only when switched on", () =>
+    expect(isAppOpen({ DEV: false, VITE_APP_ENABLED: "true" })).toBe(true));
 });

@@ -61,7 +61,7 @@ In the dashboard, under Authentication:
 - **Confirm email** is on.
 - Minimum password length is 12.
 - Site URL is `http://localhost:5173`.
-- Redirect URLs include `http://localhost:5173/**`.
+- Redirect URLs include `http://localhost:5173/app/` and `http://localhost:5173/app/reset-password` (the app now lives under `/app`).
 
 Supabase's built-in email only sends to members of your Supabase team, a few per hour.
 Test with your own project email address. Adding `+a` or `+b` before the `@` may not be accepted.
@@ -72,7 +72,7 @@ Test with your own project email address. Adding `+a` or `+b` before the `@` may
 npm run dev
 ```
 
-Open http://localhost:5173, then: create an account, confirm by email, log in, create a company,
+Open http://localhost:5173/app/, then: create an account, confirm by email, log in, create a company,
 log out, and reset your password.
 
 Then add a subcontractor, add document records with past, near and far expiry dates, and check the

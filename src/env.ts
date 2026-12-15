@@ -25,6 +25,14 @@ export function isSecretKey(value: string): boolean {
   }
 }
 
+/**
+ * The app talks to Supabase only while developing, or on a deployment that opts in
+ * with VITE_APP_ENABLED=true. A public website deployment therefore never exposes it.
+ */
+export function isAppOpen(source: Record<string, unknown> = import.meta.env): boolean {
+  return source.DEV === true || source.VITE_APP_ENABLED === "true";
+}
+
 export function validateEnv(
   source: Record<string, unknown> = import.meta.env,
 ): EnvResult {
