@@ -1,6 +1,8 @@
 // @vitest-environment node
 // Builds the real site into a temporary folder and checks what Google, visitors and Cloudflare will get.
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { dirname } from "node:path";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,8 +13,12 @@ const SITE = "https://www.example.com";
 let out = "";
 const read = (file: string) => readFileSync(join(out, file), "utf8");
 const publicFiles = SITE_PAGES.filter((f) => f !== "404.html");
+// Run Vite with the same Node that runs the tests. Spawning "npx" fails on Windows
+// (the program is npx.cmd, which Node cannot start without a shell), so we avoid it.
+const vitePackage = createRequire(import.meta.url).resolve("vite/package.json");
+const viteBin = join(dirname(vitePackage), (JSON.parse(readFileSync(vitePackage, "utf8")) as { bin: { vite: string } }).bin.vite);
 const build = (env: Record<string, string>) =>
-  execFileSync("npx", ["vite", "build", "--outDir", out, "--emptyOutDir"], {
+  execFileSync(process.execPath, [viteBin, "build", "--outDir", out, "--emptyOutDir"], {
     env: { ...process.env, ...env },
     stdio: "pipe",
   });
@@ -128,7 +134,14 @@ describe("built public pages", () => {
 
 describe("site build settings", () => {
   it("fails on Cloudflare without VITE_SITE_URL", () => {
-    expect(() => build({ CF_PAGES: "1", VITE_SITE_URL: "" })).toThrow();
+    // Must fail for the right reason, not merely because the build could not start.
+    let failure = "";
+    try {
+      build({ CF_PAGES: "1", VITE_SITE_URL: "" });
+    } catch (error) {
+      failure = String((error as { stderr?: Buffer }).stderr ?? error);
+    }
+    expect(failure).toContain("VITE_SITE_URL is missing");
   }, 120_000);
   it("accepts only https origins, or localhost", () => {
     expect(normaliseSiteUrl("https://www.example.com/")).toBe(SITE);
