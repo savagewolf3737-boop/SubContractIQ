@@ -120,7 +120,18 @@ describe("built public pages", () => {
     const headers = read("_headers");
     expect(headers).toContain("Content-Security-Policy");
     expect(headers).toContain("frame-ancestors 'none'");
-    expect(headers).toMatch(/\/app\/\*\n\s+X-Robots-Tag: noindex, nofollow/);
+    // Read the file as rules (a path line, then indented headers), whatever the line endings
+    // (Git on Windows checks files out with CRLF) and wherever comments sit.
+    const rules = new Map<string, string[]>();
+    let current = "";
+    for (const line of headers.split(/\r?\n/)) {
+      if (!line.trim() || line.trim().startsWith("#")) continue;
+      if (/^\s/.test(line)) rules.get(current)?.push(line.trim());
+      else rules.set((current = line.trim()), []);
+    }
+    expect(rules.get("/app")).toContain("X-Robots-Tag: noindex, nofollow");
+    expect(rules.get("/app/*")).toContain("X-Robots-Tag: noindex, nofollow");
+    expect(rules.get("/*")?.some((h) => h.startsWith("X-Robots-Tag"))).toBe(false);
     expect(headers).not.toContain("unsafe-inline");
     const redirects = read("_redirects");
     expect(redirects).toContain("/app/* /app/ 200");
