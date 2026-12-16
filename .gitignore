@@ -1,3 +1,5 @@
+
+
 # Dependencies and build output
 node_modules/
 dist/
@@ -26,3 +28,4 @@ Thumbs.db
 isolation-check-reactivate.sql
 .vscode/
 .idea/
+cridentials IMPORTANT.txt
