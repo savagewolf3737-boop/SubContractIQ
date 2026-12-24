@@ -1,0 +1,31 @@
+
+
+# Dependencies and build output
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Secrets and local settings: never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.dev.vars
+supabase/.env
+supabase/.temp/
+supabase/.branches/
+
+# Exports and backups hold data (see docs/EXPORT-RESTORE-OUTLINE.md)
+exports/
+backups/
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+*.log
+isolation-check-reactivate.sql
+.vscode/
+.idea/
+cridentials IMPORTANT.txt

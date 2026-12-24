@@ -1,0 +1,13 @@
+{
+  // Cloudflare Worker "site": serves the built website (the ./dist folder) as static assets. No Worker code.
+  // Deploy with:  npm run build  then  npx wrangler deploy   (Cloudflare's build does both).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // Unknown addresses get dist/404.html with a real 404 status.
+    // /app/* and /admin/* are answered by the application pages through public/_redirects (200 rewrites).
+    "not_found_handling": "404-page"
+  }
+}
